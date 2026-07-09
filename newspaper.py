@@ -17,7 +17,7 @@ def generate_newspaper(articles: list[dict]) -> str:
     sources = list(set(a["source"] for a in articles))
     video_count = len([a for a in articles if a.get("type") == "video"])
     text_count = len(articles) - video_count
-    image_count = len([a for a in articles if a.get("image")])
+    image_count = len([a for a in articles if a.get("image") or a.get("all_images")])
 
     article_html = ""
     for i, a in enumerate(articles[:30]):
@@ -29,7 +29,12 @@ def generate_newspaper(articles: list[dict]) -> str:
         image = a.get("image", "")
         video = a.get("video", "")
         published = a.get("published", "")
+        author = a.get("author", source)
         full_content = a.get("full_content", summary_fa)
+        all_images = a.get("all_images", [])
+        if image and image not in all_images:
+            all_images.insert(0, image)
+        link = a.get("link", "")
 
         media_html = ""
         if is_video and video:
@@ -55,6 +60,36 @@ def generate_newspaper(articles: list[dict]) -> str:
             </div>
             """
 
+        detail_images_html = ""
+        if all_images:
+            imgs = "".join([f'<img src="{img}" loading="lazy" onerror="this.style.display=\'none\'">' for img in all_images[:5]])
+            detail_images_html = f"""
+            <div class="detail-images">
+                <span class="detail-label">🖼️ تصاویر منبع:</span>
+                <div class="detail-images-grid">{imgs}</div>
+            </div>
+            """
+
+        detail_video_html = ""
+        if video:
+            if "youtube.com" in video or "youtu.be" in video:
+                vid_id = video.split("v=")[-1].split("&")[0] if "v=" in video else video.split("/")[-1]
+                detail_video_html = f"""
+                <div class="detail-video">
+                    <span class="detail-label">🎬 ویدیو:</span>
+                    <iframe src="https://www.youtube.com/embed/{vid_id}" frameborder="0" allowfullscreen></iframe>
+                </div>
+                """
+            else:
+                detail_video_html = f"""
+                <div class="detail-video">
+                    <span class="detail-label">🎬 ویدیو:</span>
+                    <video controls preload="metadata">
+                        <source src="{video}" type="video/mp4">
+                    </video>
+                </div>
+                """
+
         article_html += f"""
         <div class="article {'video-article' if is_video else ''}" style="animation-delay: {i * 0.08}s">
             {media_html}
@@ -77,12 +112,16 @@ def generate_newspaper(articles: list[dict]) -> str:
                     </div>
                     <div class="details-content">
                         <div class="detail-row">
-                            <span class="detail-label">📌 عنوان:</span>
-                            <span class="detail-value">{title_fa}</span>
+                            <span class="detail-label">📌 عنوان اصلی:</span>
+                            <span class="detail-value">{a.get("title", title_fa)}</span>
                         </div>
                         <div class="detail-row">
                             <span class="detail-label">🏢 منبع:</span>
                             <span class="detail-value">{source}</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">✍️ نویسنده:</span>
+                            <span class="detail-value">{author}</span>
                         </div>
                         <div class="detail-row">
                             <span class="detail-label">📂 دسته‌بندی:</span>
@@ -92,8 +131,14 @@ def generate_newspaper(articles: list[dict]) -> str:
                             <span class="detail-label">🕐 زمان انتشار:</span>
                             <span class="detail-value">{published}</span>
                         </div>
+                        <div class="detail-row">
+                            <span class="detail-label">🔗 لینک منبع:</span>
+                            <span class="detail-value"><a href="{link}" style="color: var(--accent);">{link}</a></span>
+                        </div>
+                        {detail_images_html}
+                        {detail_video_html}
                         <div class="detail-full">
-                            <span class="detail-label">📄 متن کامل:</span>
+                            <span class="detail-label">📄 متن کامل خبر از منبع اصلی:</span>
                             <p>{full_content}</p>
                         </div>
                     </div>
@@ -149,10 +194,7 @@ body {{
         radial-gradient(circle at 80% 50%, rgba(255,255,255,0.05) 0%, transparent 50%);
 }}
 
-.header-content {{
-    position: relative;
-    z-index: 1;
-}}
+.header-content {{ position: relative; z-index: 1; }}
 
 .logo {{
     font-size: 1em;
@@ -180,11 +222,7 @@ body {{
     flex-wrap: wrap;
 }}
 
-.header .date {{
-    font-size: 1.3em;
-    color: rgba(255,255,255,0.9);
-    font-weight: 500;
-}}
+.header .date {{ font-size: 1.3em; color: rgba(255,255,255,0.9); font-weight: 500; }}
 
 .header .time-badge {{
     background: rgba(255,255,255,0.2);
@@ -195,19 +233,8 @@ body {{
     backdrop-filter: blur(10px);
 }}
 
-.header .subtitle {{
-    font-size: 1em;
-    color: rgba(255,255,255,0.7);
-    margin-top: 15px;
-    font-weight: 300;
-}}
-
-.header .tagline {{
-    font-size: 0.9em;
-    color: rgba(255,255,255,0.5);
-    margin-top: 8px;
-    font-style: italic;
-}}
+.header .subtitle {{ font-size: 1em; color: rgba(255,255,255,0.7); margin-top: 15px; font-weight: 300; }}
+.header .tagline {{ font-size: 0.9em; color: rgba(255,255,255,0.5); margin-top: 8px; font-style: italic; }}
 
 .stats-bar {{
     display: flex;
@@ -231,44 +258,15 @@ body {{
     border-left: 1px solid rgba(255,255,255,0.1);
     transition: background 0.3s;
 }}
-
 .stat:first-child {{ border-left: none; }}
 .stat:hover {{ background: rgba(255,255,255,0.05); }}
+.stat-number {{ font-size: 2.2em; font-weight: 900; color: var(--accent); display: block; }}
+.stat-label {{ font-size: 0.85em; color: var(--text-muted); margin-top: 5px; }}
 
-.stat-number {{
-    font-size: 2.2em;
-    font-weight: 900;
-    color: var(--accent);
-    display: block;
-}}
+.container {{ max-width: 1000px; margin: 0 auto; padding: 60px 20px 40px; }}
+.section-title {{ font-size: 1.5em; font-weight: 700; color: var(--text); margin-bottom: 30px; padding-bottom: 15px; border-bottom: 3px solid var(--primary); display: inline-block; }}
 
-.stat-label {{
-    font-size: 0.85em;
-    color: var(--text-muted);
-    margin-top: 5px;
-}}
-
-.container {{
-    max-width: 1000px;
-    margin: 0 auto;
-    padding: 60px 20px 40px;
-}}
-
-.section-title {{
-    font-size: 1.5em;
-    font-weight: 700;
-    color: var(--text);
-    margin-bottom: 30px;
-    padding-bottom: 15px;
-    border-bottom: 3px solid var(--primary);
-    display: inline-block;
-}}
-
-.articles {{
-    display: flex;
-    flex-direction: column;
-    gap: 25px;
-}}
+.articles {{ display: flex; flex-direction: column; gap: 25px; }}
 
 .article {{
     background: var(--bg-card);
@@ -280,92 +278,22 @@ body {{
     opacity: 0;
     transform: translateY(20px);
 }}
+.article:hover {{ transform: translateY(-3px); border-color: rgba(26, 115, 232, 0.3); box-shadow: 0 20px 60px rgba(0,0,0,0.4); }}
+.video-article {{ border: 1px solid rgba(0, 188, 212, 0.3); }}
 
-.article:hover {{
-    transform: translateY(-3px);
-    border-color: rgba(26, 115, 232, 0.3);
-    box-shadow: 0 20px 60px rgba(0,0,0,0.4);
-}}
+.article-media {{ width: 100%; max-height: 400px; overflow: hidden; background: #000; }}
+.article-media img {{ width: 100%; height: auto; max-height: 400px; object-fit: cover; display: block; }}
+.article-media video {{ width: 100%; max-height: 400px; display: block; }}
+.article-media iframe {{ width: 100%; height: 350px; border: none; }}
 
-.video-article {{
-    border: 1px solid rgba(0, 188, 212, 0.3);
-}}
-
-.article-media {{
-    width: 100%;
-    max-height: 400px;
-    overflow: hidden;
-    background: #000;
-}}
-
-.article-media img {{
-    width: 100%;
-    height: auto;
-    max-height: 400px;
-    object-fit: cover;
-    display: block;
-}}
-
-.article-media video {{
-    width: 100%;
-    max-height: 400px;
-    display: block;
-}}
-
-.article-media iframe {{
-    width: 100%;
-    height: 350px;
-    border: none;
-}}
-
-.article-content {{
-    padding: 30px;
-}}
-
-.article-top {{
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 15px;
-}}
-
-.article-badge {{
-    display: inline-block;
-    background: var(--primary);
-    color: white;
-    padding: 5px 14px;
-    border-radius: 20px;
-    font-size: 0.8em;
-    font-weight: 700;
-}}
-
-.video-article .article-badge {{
-    background: linear-gradient(135deg, var(--accent), var(--primary));
-}}
-
-.article-source {{
-    font-size: 0.8em;
-    color: var(--text-muted);
-    font-weight: 500;
-}}
-
-.article h2 {{
-    font-size: 1.4em;
-    font-weight: 700;
-    color: #fff;
-    margin-bottom: 15px;
-    line-height: 1.7;
-}}
-
-.article-body {{
-    font-size: 1em;
-    color: #bbb;
-    line-height: 2;
-}}
-
-.article-body p {{
-    margin-bottom: 10px;
-}}
+.article-content {{ padding: 30px; }}
+.article-top {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }}
+.article-badge {{ display: inline-block; background: var(--primary); color: white; padding: 5px 14px; border-radius: 20px; font-size: 0.8em; font-weight: 700; }}
+.video-article .article-badge {{ background: linear-gradient(135deg, var(--accent), var(--primary)); }}
+.article-source {{ font-size: 0.8em; color: var(--text-muted); font-weight: 500; }}
+.article h2 {{ font-size: 1.4em; font-weight: 700; color: #fff; margin-bottom: 15px; line-height: 1.7; }}
+.article-body {{ font-size: 1em; color: #bbb; line-height: 2; }}
+.article-body p {{ margin-bottom: 10px; }}
 
 .more-btn {{
     display: inline-block;
@@ -381,12 +309,7 @@ body {{
     font-family: 'Vazirmatn', sans-serif;
     margin-top: 15px;
 }}
-
-.more-btn:hover {{
-    background: var(--primary);
-    color: white;
-    transform: scale(1.05);
-}}
+.more-btn:hover {{ background: var(--primary); color: white; transform: scale(1.05); }}
 
 .article-details {{
     display: none;
@@ -397,64 +320,31 @@ body {{
     border: 1px solid var(--border);
     animation: slideDown 0.3s ease-out;
 }}
-
-.article-details.active {{
-    display: block;
-}}
+.article-details.active {{ display: block; }}
 
 @keyframes slideDown {{
     from {{ opacity: 0; transform: translateY(-10px); }}
     to {{ opacity: 1; transform: translateY(0); }}
 }}
 
-.details-header {{
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 20px;
-    padding-bottom: 15px;
-    border-bottom: 1px solid var(--border);
-}}
+.details-header {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 15px; border-bottom: 1px solid var(--border); }}
+.details-header h3 {{ font-size: 1.1em; color: var(--accent); }}
+.close-btn {{ width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.1); border-radius: 50%; cursor: pointer; transition: background 0.3s; font-size: 0.9em; }}
+.close-btn:hover {{ background: rgba(255,255,255,0.2); }}
 
-.details-header h3 {{
-    font-size: 1.1em;
-    color: var(--accent);
-}}
+.detail-row {{ display: flex; gap: 10px; margin-bottom: 12px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }}
+.detail-label {{ color: var(--text-muted); font-weight: 700; min-width: 120px; }}
+.detail-value {{ color: var(--text); word-break: break-all; }}
 
-.close-btn {{
-    width: 30px;
-    height: 30px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(255,255,255,0.1);
-    border-radius: 50%;
-    cursor: pointer;
-    transition: background 0.3s;
-    font-size: 0.9em;
-}}
+.detail-images {{ margin-top: 20px; padding: 15px; background: rgba(0,0,0,0.2); border-radius: 12px; }}
+.detail-images .detail-label {{ display: block; margin-bottom: 15px; color: var(--accent); }}
+.detail-images-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }}
+.detail-images-grid img {{ width: 100%; height: 150px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }}
 
-.close-btn:hover {{
-    background: rgba(255,255,255,0.2);
-}}
-
-.detail-row {{
-    display: flex;
-    gap: 10px;
-    margin-bottom: 12px;
-    padding: 10px 0;
-    border-bottom: 1px solid rgba(255,255,255,0.05);
-}}
-
-.detail-label {{
-    color: var(--text-muted);
-    font-weight: 700;
-    min-width: 120px;
-}}
-
-.detail-value {{
-    color: var(--text);
-}}
+.detail-video {{ margin-top: 20px; padding: 15px; background: rgba(0,0,0,0.2); border-radius: 12px; }}
+.detail-video .detail-label {{ display: block; margin-bottom: 10px; color: var(--accent); }}
+.detail-video iframe {{ width: 100%; height: 300px; border: none; border-radius: 8px; }}
+.detail-video video {{ width: 100%; max-height: 300px; border-radius: 8px; }}
 
 .detail-full {{
     margin-top: 20px;
@@ -462,54 +352,18 @@ body {{
     background: rgba(26, 115, 232, 0.1);
     border-radius: 12px;
     border-right: 4px solid var(--primary);
+    max-height: 500px;
+    overflow-y: auto;
 }}
+.detail-full .detail-label {{ display: block; margin-bottom: 10px; color: var(--accent); }}
+.detail-full p {{ color: #ccc; line-height: 2; font-size: 0.95em; white-space: pre-wrap; }}
 
-.detail-full .detail-label {{
-    display: block;
-    margin-bottom: 10px;
-    color: var(--accent);
-}}
+.footer {{ text-align: center; padding: 50px 20px; color: var(--text-muted); border-top: 1px solid var(--border); margin-top: 40px; }}
+.footer p {{ margin: 5px 0; font-size: 0.9em; }}
+.footer .brand {{ font-size: 1.5em; font-weight: 900; color: var(--primary); margin-bottom: 10px; letter-spacing: 2px; }}
+.footer .tagline {{ font-size: 0.9em; color: var(--text-muted); font-style: italic; margin-bottom: 15px; }}
 
-.detail-full p {{
-    color: #ccc;
-    line-height: 2;
-    font-size: 0.95em;
-}}
-
-.footer {{
-    text-align: center;
-    padding: 50px 20px;
-    color: var(--text-muted);
-    border-top: 1px solid var(--border);
-    margin-top: 40px;
-}}
-
-.footer p {{
-    margin: 5px 0;
-    font-size: 0.9em;
-}}
-
-.footer .brand {{
-    font-size: 1.5em;
-    font-weight: 900;
-    color: var(--primary);
-    margin-bottom: 10px;
-    letter-spacing: 2px;
-}}
-
-.footer .tagline {{
-    font-size: 0.9em;
-    color: var(--text-muted);
-    font-style: italic;
-    margin-bottom: 15px;
-}}
-
-@keyframes slideIn {{
-    to {{
-        opacity: 1;
-        transform: translateY(0);
-    }}
-}}
+@keyframes slideIn {{ to {{ opacity: 1; transform: translateY(0); }} }}
 
 @media (max-width: 768px) {{
     .header h1 {{ font-size: 2em; }}
@@ -523,6 +377,8 @@ body {{
     .article-media iframe {{ height: 200px; }}
     .detail-row {{ flex-direction: column; gap: 5px; }}
     .detail-label {{ min-width: auto; }}
+    .detail-images-grid {{ grid-template-columns: 1fr 1fr; }}
+    .detail-video iframe {{ height: 200px; }}
 }}
 </style>
 </head>

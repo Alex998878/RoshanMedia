@@ -1,6 +1,7 @@
 import feedparser
 import re
 import logging
+import aiohttp
 from datetime import datetime, timedelta, timezone
 from config import IRAN_KEYWORDS, RSS_FEEDS, VIDEO_FEEDS, VIDEO_KEYWORDS, CATEGORY_KEYWORDS
 
@@ -45,9 +46,20 @@ def get_category(title: str, summary: str) -> str:
 
 
 def clean_html(text: str) -> str:
-    clean = re.sub(r'<[^>]+>', '', text)
+    clean = re.sub(r'<[^>]+>', ' ', text)
     clean = re.sub(r'\s+', ' ', clean).strip()
     return clean
+
+
+def extract_all_images(text: str) -> list[str]:
+    images = []
+    matches = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', text)
+    for m in matches:
+        if m.startswith('//'):
+            m = 'https:' + m
+        if m.startswith('http'):
+            images.append(m)
+    return images
 
 
 def extract_image(entry) -> str:
@@ -64,9 +76,9 @@ def extract_image(entry) -> str:
         if "image" in e.get("type", ""):
             return e.get("href", e.get("url", ""))
     summary = entry.get("summary", "")
-    img_match = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', summary)
-    if img_match:
-        return img_match.group(1)
+    images = extract_all_images(summary)
+    if images:
+        return images[0]
     return ""
 
 
@@ -80,6 +92,51 @@ def extract_video(entry) -> str:
         if "video" in l.get("type", ""):
             return l.get("href", "")
     return ""
+
+
+async def scrape_article_page(url: str) -> dict:
+    result = {"content": "", "images": [], "video": ""}
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(url, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                if resp.status != 200:
+                    return result
+                html = await resp.text()
+
+                og_image = re.search(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']', html)
+                if og_image:
+                    result["images"].append(og_image.group(1))
+
+                og_video = re.search(r'<meta[^>]+property=["\']og:video["\'][^>]+content=["\']([^"\']+)["\']', html)
+                if og_video:
+                    result["video"] = og_video.group(1)
+
+                twitter_image = re.search(r'<meta[^>]+name=["\']twitter:image["\'][^>]+content=["\']([^"\']+)["\']', html)
+                if twitter_image and twitter_image.group(1) not in result["images"]:
+                    result["images"].append(twitter_image.group(1))
+
+                article_match = re.search(r'<article[^>]*>(.*?)</article>', html, re.DOTALL)
+                if article_match:
+                    article_html = article_match.group(1)
+                    result["content"] = clean_html(article_html)
+                    result["images"].extend(extract_all_images(article_html))
+                else:
+                    main_match = re.search(r'<main[^>]*>(.*?)</main>', html, re.DOTALL)
+                    if main_match:
+                        result["content"] = clean_html(main_match.group(1))
+                        result["images"].extend(extract_all_images(main_match.group(1)))
+
+                seen = set()
+                unique_images = []
+                for img in result["images"]:
+                    if img not in seen:
+                        seen.add(img)
+                        unique_images.append(img)
+                result["images"] = unique_images[:10]
+
+    except Exception as e:
+        logger.debug(f"Scrape failed for {url}: {e}")
+    return result
 
 
 def fetch_news(max_hours: int = None) -> list[dict]:
@@ -99,18 +156,21 @@ def fetch_news(max_hours: int = None) -> list[dict]:
                     if not is_recent(published, max_hours):
                         continue
                 if is_iran_related(title, summary):
-                    full_content = clean_html(summary)[:2000]
+                    feed_images = extract_all_images(summary)
+                    article_image = extract_image(entry)
+                    all_images = feed_images if feed_images else ([article_image] if article_image else [])
                     articles.append({
                         "source": source,
                         "title": title,
                         "summary": clean_html(summary)[:800],
-                        "full_content": full_content,
+                        "full_content": clean_html(summary),
                         "link": link,
                         "category": get_category(title, summary),
                         "published": published,
                         "author": author,
                         "type": "text",
-                        "image": extract_image(entry),
+                        "image": article_image,
+                        "all_images": all_images,
                         "video": extract_video(entry),
                     })
         except Exception as e:
@@ -141,7 +201,7 @@ def fetch_videos(max_hours: int = None) -> list[dict]:
                         "source": source,
                         "title": title,
                         "summary": clean_html(summary)[:500],
-                        "full_content": clean_html(summary)[:2000],
+                        "full_content": clean_html(summary),
                         "link": link,
                         "category": "جنگ",
                         "published": published,
@@ -149,10 +209,34 @@ def fetch_videos(max_hours: int = None) -> list[dict]:
                         "thumbnail": thumbnail or extract_image(entry),
                         "type": "video",
                         "video": extract_video(entry) or link,
+                        "all_images": [thumbnail] if thumbnail else [],
                     })
         except Exception as e:
             logger.error(f"Error fetching videos from {source}: {e}")
     return videos
+
+
+async def enrich_articles(articles: list[dict]) -> list[dict]:
+    enriched = []
+    for article in articles:
+        if article.get("full_content") and len(article["full_content"]) > 200:
+            enriched.append(article)
+            continue
+        try:
+            page_data = await scrape_article_page(article["link"])
+            if page_data["content"] and len(page_data["content"]) > len(article.get("full_content", "")):
+                article["full_content"] = page_data["content"]
+            if page_data["images"]:
+                existing = article.get("all_images", [])
+                article["all_images"] = list(dict.fromkeys(page_data["images"] + existing))[:10]
+                if not article.get("image") and page_data["images"]:
+                    article["image"] = page_data["images"][0]
+            if page_data["video"] and not article.get("video"):
+                article["video"] = page_data["video"]
+        except Exception as e:
+            logger.debug(f"Enrich failed: {e}")
+        enriched.append(article)
+    return enriched
 
 
 def fetch_today_news() -> list[dict]:
