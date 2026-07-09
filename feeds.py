@@ -1,5 +1,6 @@
 import feedparser
 import re
+import base64
 import logging
 import aiohttp
 from datetime import datetime, timedelta, timezone
@@ -57,7 +58,7 @@ def extract_all_images(text: str) -> list[str]:
     for m in matches:
         if m.startswith('//'):
             m = 'https:' + m
-        if m.startswith('http'):
+        if m.startswith('http') and 'logo' not in m.lower() and 'icon' not in m.lower() and 'avatar' not in m.lower():
             images.append(m)
     return images
 
@@ -94,11 +95,30 @@ def extract_video(entry) -> str:
     return ""
 
 
+async def download_image_as_base64(url: str) -> str:
+    try:
+        if not url or not url.startswith('http'):
+            return ""
+        async with aiohttp.ClientSession() as session:
+            async with session.get(url, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                if resp.status != 200:
+                    return ""
+                content_type = resp.headers.get('Content-Type', 'image/jpeg')
+                data = await resp.read()
+                if len(data) < 1000:
+                    return ""
+                b64 = base64.b64encode(data).decode('utf-8')
+                return f"data:{content_type};base64,{b64}"
+    except Exception as e:
+        logger.debug(f"Download failed for {url}: {e}")
+        return ""
+
+
 async def scrape_article_page(url: str) -> dict:
     result = {"content": "", "images": [], "video": ""}
     try:
         async with aiohttp.ClientSession() as session:
-            async with session.get(url, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+            async with session.get(url, timeout=aiohttp.ClientTimeout(total=15)) as resp:
                 if resp.status != 200:
                     return result
                 html = await resp.text()
@@ -125,6 +145,14 @@ async def scrape_article_page(url: str) -> dict:
                     if main_match:
                         result["content"] = clean_html(main_match.group(1))
                         result["images"].extend(extract_all_images(main_match.group(1)))
+                    else:
+                        body_match = re.search(r'<body[^>]*>(.*?)</body>', html, re.DOTALL)
+                        if body_match:
+                            body_html = body_match.group(1)
+                            text_blocks = re.findall(r'<p[^>]*>(.*?)</p>', body_html, re.DOTALL)
+                            if text_blocks:
+                                result["content"] = ' '.join([clean_html(b) for b in text_blocks])
+                            result["images"].extend(extract_all_images(body_html))
 
                 seen = set()
                 unique_images = []
@@ -171,6 +199,7 @@ def fetch_news(max_hours: int = None) -> list[dict]:
                         "type": "text",
                         "image": article_image,
                         "all_images": all_images,
+                        "all_images_b64": [],
                         "video": extract_video(entry),
                     })
         except Exception as e:
@@ -210,6 +239,7 @@ def fetch_videos(max_hours: int = None) -> list[dict]:
                         "type": "video",
                         "video": extract_video(entry) or link,
                         "all_images": [thumbnail] if thumbnail else [],
+                        "all_images_b64": [],
                     })
         except Exception as e:
             logger.error(f"Error fetching videos from {source}: {e}")
@@ -219,22 +249,44 @@ def fetch_videos(max_hours: int = None) -> list[dict]:
 async def enrich_articles(articles: list[dict]) -> list[dict]:
     enriched = []
     for article in articles:
-        if article.get("full_content") and len(article["full_content"]) > 200:
-            enriched.append(article)
-            continue
         try:
             page_data = await scrape_article_page(article["link"])
+
             if page_data["content"] and len(page_data["content"]) > len(article.get("full_content", "")):
                 article["full_content"] = page_data["content"]
+
+            all_imgs = article.get("all_images", [])
             if page_data["images"]:
-                existing = article.get("all_images", [])
-                article["all_images"] = list(dict.fromkeys(page_data["images"] + existing))[:10]
-                if not article.get("image") and page_data["images"]:
-                    article["image"] = page_data["images"][0]
+                all_imgs = list(dict.fromkeys(page_data["images"] + all_imgs))[:10]
+            article["all_images"] = all_imgs
+
             if page_data["video"] and not article.get("video"):
                 article["video"] = page_data["video"]
+
+            if not article.get("image") and all_imgs:
+                article["image"] = all_imgs[0]
+
+            b64_images = []
+            for img_url in all_imgs[:8]:
+                b64 = await download_image_as_base64(img_url)
+                if b64:
+                    b64_images.append(b64)
+            article["all_images_b64"] = b64_images
+
+            if article.get("image") and not any(b64 for b64 in b64_images):
+                main_b64 = await download_image_as_base64(article["image"])
+                if main_b64:
+                    article["all_images_b64"] = [main_b64]
+                    article["image_b64"] = main_b64
+            elif b64_images:
+                article["image_b64"] = b64_images[0]
+            else:
+                article["image_b64"] = ""
+
         except Exception as e:
             logger.debug(f"Enrich failed: {e}")
+            article["all_images_b64"] = []
+            article["image_b64"] = ""
         enriched.append(article)
     return enriched
 
