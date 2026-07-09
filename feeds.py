@@ -92,19 +92,23 @@ def fetch_news(max_hours: int = None) -> list[dict]:
                 summary = entry.get("summary", entry.get("description", ""))
                 link = entry.get("link", "")
                 published = entry.get("published", "")
+                author = entry.get("author", source)
                 if not title or not link:
                     continue
                 if max_hours is not None:
                     if not is_recent(published, max_hours):
                         continue
                 if is_iran_related(title, summary):
+                    full_content = clean_html(summary)[:2000]
                     articles.append({
                         "source": source,
                         "title": title,
                         "summary": clean_html(summary)[:800],
+                        "full_content": full_content,
                         "link": link,
                         "category": get_category(title, summary),
                         "published": published,
+                        "author": author,
                         "type": "text",
                         "image": extract_image(entry),
                         "video": extract_video(entry),
@@ -124,6 +128,7 @@ def fetch_videos(max_hours: int = None) -> list[dict]:
                 summary = entry.get("summary", entry.get("description", ""))
                 link = entry.get("link", "")
                 published = entry.get("published", "")
+                author = entry.get("author", source)
                 media = entry.get("media_thumbnail", [{}])
                 thumbnail = media[0].get("url", "") if media else ""
                 if not title or not link:
@@ -136,9 +141,11 @@ def fetch_videos(max_hours: int = None) -> list[dict]:
                         "source": source,
                         "title": title,
                         "summary": clean_html(summary)[:500],
+                        "full_content": clean_html(summary)[:2000],
                         "link": link,
                         "category": "جنگ",
                         "published": published,
+                        "author": author,
                         "thumbnail": thumbnail or extract_image(entry),
                         "type": "video",
                         "video": extract_video(entry) or link,

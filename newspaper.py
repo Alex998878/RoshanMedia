@@ -28,6 +28,8 @@ def generate_newspaper(articles: list[dict]) -> str:
         is_video = a.get("type") == "video"
         image = a.get("image", "")
         video = a.get("video", "")
+        published = a.get("published", "")
+        full_content = a.get("full_content", summary_fa)
 
         media_html = ""
         if is_video and video:
@@ -64,6 +66,37 @@ def generate_newspaper(articles: list[dict]) -> str:
                 <h2>{title_fa}</h2>
                 <div class="article-body">
                     <p>{summary_fa}</p>
+                </div>
+                <button class="more-btn" onclick="toggleDetails('details-{i}')">
+                    📖 اطلاعات بیشتر
+                </button>
+                <div class="article-details" id="details-{i}">
+                    <div class="details-header">
+                        <h3>📰 جزئیات کامل خبر</h3>
+                        <span class="close-btn" onclick="toggleDetails('details-{i}')">✕</span>
+                    </div>
+                    <div class="details-content">
+                        <div class="detail-row">
+                            <span class="detail-label">📌 عنوان:</span>
+                            <span class="detail-value">{title_fa}</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">🏢 منبع:</span>
+                            <span class="detail-value">{source}</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">📂 دسته‌بندی:</span>
+                            <span class="detail-value">{category}</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">🕐 زمان انتشار:</span>
+                            <span class="detail-value">{published}</span>
+                        </div>
+                        <div class="detail-full">
+                            <span class="detail-label">📄 متن کامل:</span>
+                            <p>{full_content}</p>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -334,6 +367,115 @@ body {{
     margin-bottom: 10px;
 }}
 
+.more-btn {{
+    display: inline-block;
+    background: transparent;
+    border: 2px solid var(--primary);
+    color: var(--primary);
+    padding: 10px 25px;
+    border-radius: 25px;
+    font-size: 0.9em;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    font-family: 'Vazirmatn', sans-serif;
+    margin-top: 15px;
+}}
+
+.more-btn:hover {{
+    background: var(--primary);
+    color: white;
+    transform: scale(1.05);
+}}
+
+.article-details {{
+    display: none;
+    margin-top: 20px;
+    padding: 25px;
+    background: rgba(0,0,0,0.3);
+    border-radius: 15px;
+    border: 1px solid var(--border);
+    animation: slideDown 0.3s ease-out;
+}}
+
+.article-details.active {{
+    display: block;
+}}
+
+@keyframes slideDown {{
+    from {{ opacity: 0; transform: translateY(-10px); }}
+    to {{ opacity: 1; transform: translateY(0); }}
+}}
+
+.details-header {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    padding-bottom: 15px;
+    border-bottom: 1px solid var(--border);
+}}
+
+.details-header h3 {{
+    font-size: 1.1em;
+    color: var(--accent);
+}}
+
+.close-btn {{
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255,255,255,0.1);
+    border-radius: 50%;
+    cursor: pointer;
+    transition: background 0.3s;
+    font-size: 0.9em;
+}}
+
+.close-btn:hover {{
+    background: rgba(255,255,255,0.2);
+}}
+
+.detail-row {{
+    display: flex;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+}}
+
+.detail-label {{
+    color: var(--text-muted);
+    font-weight: 700;
+    min-width: 120px;
+}}
+
+.detail-value {{
+    color: var(--text);
+}}
+
+.detail-full {{
+    margin-top: 20px;
+    padding: 20px;
+    background: rgba(26, 115, 232, 0.1);
+    border-radius: 12px;
+    border-right: 4px solid var(--primary);
+}}
+
+.detail-full .detail-label {{
+    display: block;
+    margin-bottom: 10px;
+    color: var(--accent);
+}}
+
+.detail-full p {{
+    color: #ccc;
+    line-height: 2;
+    font-size: 0.95em;
+}}
+
 .footer {{
     text-align: center;
     padding: 50px 20px;
@@ -379,6 +521,8 @@ body {{
     .article-content {{ padding: 20px; }}
     .article h2 {{ font-size: 1.2em; }}
     .article-media iframe {{ height: 200px; }}
+    .detail-row {{ flex-direction: column; gap: 5px; }}
+    .detail-label {{ min-width: auto; }}
 }}
 </style>
 </head>
@@ -438,6 +582,13 @@ body {{
         طراحی شده برای دسترسی به اخبار در شرایط قطعی اینترنت
     </p>
 </div>
+
+<script>
+function toggleDetails(id) {{
+    var el = document.getElementById(id);
+    el.classList.toggle('active');
+}}
+</script>
 
 </body>
 </html>"""
