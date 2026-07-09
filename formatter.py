@@ -39,6 +39,7 @@ def format_message(article: dict, channel_id: str) -> str:
     else:
         lines.append(f"🏷️ #{category} #ایران")
     lines.append("")
+    lines.append(f"⚡ Roshan Media")
     lines.append(f"@{channel_id}")
 
     return "\n".join(lines)

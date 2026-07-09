@@ -1,4 +1,5 @@
 import feedparser
+import re
 import logging
 from datetime import datetime, timedelta, timezone
 from config import IRAN_KEYWORDS, RSS_FEEDS, VIDEO_FEEDS, VIDEO_KEYWORDS, CATEGORY_KEYWORDS
@@ -44,10 +45,41 @@ def get_category(title: str, summary: str) -> str:
 
 
 def clean_html(text: str) -> str:
-    import re
     clean = re.sub(r'<[^>]+>', '', text)
     clean = re.sub(r'\s+', ' ', clean).strip()
     return clean
+
+
+def extract_image(entry) -> str:
+    media = entry.get("media_content", [])
+    if media:
+        for m in media:
+            if m.get("medium") == "image" or "image" in m.get("type", ""):
+                return m.get("url", "")
+    thumbnail = entry.get("media_thumbnail", [])
+    if thumbnail:
+        return thumbnail[0].get("url", "")
+    enclosures = entry.get("enclosures", [])
+    for e in enclosures:
+        if "image" in e.get("type", ""):
+            return e.get("href", e.get("url", ""))
+    summary = entry.get("summary", "")
+    img_match = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', summary)
+    if img_match:
+        return img_match.group(1)
+    return ""
+
+
+def extract_video(entry) -> str:
+    media = entry.get("media_content", [])
+    for m in media:
+        if m.get("medium") == "video" or "video" in m.get("type", ""):
+            return m.get("url", "")
+    links = entry.get("links", [])
+    for l in links:
+        if "video" in l.get("type", ""):
+            return l.get("href", "")
+    return ""
 
 
 def fetch_news(max_hours: int = None) -> list[dict]:
@@ -74,6 +106,8 @@ def fetch_news(max_hours: int = None) -> list[dict]:
                         "category": get_category(title, summary),
                         "published": published,
                         "type": "text",
+                        "image": extract_image(entry),
+                        "video": extract_video(entry),
                     })
         except Exception as e:
             logger.error(f"Error fetching {source}: {e}")
@@ -105,8 +139,9 @@ def fetch_videos(max_hours: int = None) -> list[dict]:
                         "link": link,
                         "category": "جنگ",
                         "published": published,
-                        "thumbnail": thumbnail,
+                        "thumbnail": thumbnail or extract_image(entry),
                         "type": "video",
+                        "video": extract_video(entry) or link,
                     })
         except Exception as e:
             logger.error(f"Error fetching videos from {source}: {e}")

@@ -1,4 +1,5 @@
 import asyncio
+import re
 import logging
 from telegram import Bot, Update
 from telegram.constants import ParseMode
@@ -7,14 +8,35 @@ from config import BOT_TOKEN, CHANNEL_ID, CHECK_INTERVAL
 from feeds import fetch_news, fetch_videos, fetch_today_news
 from translator import translate_to_farsi
 from formatter import format_message
-from db import init_db, is_posted, mark_posted
 from newspaper import generate_newspaper
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(message)s")
 logger = logging.getLogger(__name__)
 
+posted_links = set()
+
+
+async def load_channel_history(bot: Bot):
+    global posted_links
+    try:
+        history = await bot.get_history(chat_id=CHANNEL_ID, limit=500)
+        for msg in history:
+            if msg.text:
+                links = re.findall(r'https?://[^\s<>"]+', msg.text)
+                for link in links:
+                    posted_links.add(link.rstrip('...'))
+        logger.info(f"Loaded {len(posted_links)} links from channel history")
+    except Exception as e:
+        logger.warning(f"Could not load channel history: {e}")
+
+
+def is_already_posted(link: str) -> bool:
+    clean_link = link.rstrip('...')
+    return clean_link in posted_links
+
 
 async def post_article(bot: Bot, article: dict):
+    global posted_links
     try:
         article["title_fa"] = translate_to_farsi(article["title"])
         article["summary_fa"] = translate_to_farsi(article.get("summary", ""))
@@ -24,7 +46,7 @@ async def post_article(bot: Bot, article: dict):
             parse_mode=ParseMode.HTML,
             disable_web_page_preview=False,
         )
-        mark_posted(article["link"], article["title"])
+        posted_links.add(article["link"].rstrip('...'))
         logger.info(f"Posted: {article['title_fa'][:50]}")
     except Exception as e:
         logger.error(f"Failed: {e}")
@@ -60,7 +82,7 @@ async def news_loop(bot: Bot):
             articles = fetch_news(max_hours=NEWS_MAX_AGE_HOURS)
             videos = fetch_videos(max_hours=NEWS_MAX_AGE_HOURS)
             all_items = articles + videos
-            new_items = [a for a in all_items if not is_posted(a["link"])]
+            new_items = [a for a in all_items if not is_already_posted(a["link"])]
             logger.info(f"Found {len(new_items)} new items ({len(articles)} news, {len(videos)} videos)")
             for item in new_items:
                 await post_article(bot, item)
@@ -71,10 +93,10 @@ async def news_loop(bot: Bot):
 
 
 async def post_init(app: Application):
-    init_db()
+    await load_channel_history(app.bot)
     app.add_handler(CommandHandler("newspaper", cmd_newspaper))
     asyncio.create_task(news_loop(app.bot))
-    logger.info("Bot started with video + newspaper features")
+    logger.info("Bot started with dedup via channel history")
 
 
 def main():

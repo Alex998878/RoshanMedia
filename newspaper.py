@@ -11,12 +11,13 @@ def generate_newspaper(articles: list[dict]) -> str:
     now = datetime.now(IRAN_TZ)
     date_str = now.strftime("%Y-%m-%d")
     time_str = now.strftime("%H:%M")
-    filename = f"iran-news-{date_str}.html"
+    filename = f"roshan-media-{date_str}.html"
     filepath = os.path.join(NEWSPAPER_DIR, filename)
 
     sources = list(set(a["source"] for a in articles))
     video_count = len([a for a in articles if a.get("type") == "video"])
     text_count = len(articles) - video_count
+    image_count = len([a for a in articles if a.get("image")])
 
     article_html = ""
     for i, a in enumerate(articles[:30]):
@@ -25,19 +26,46 @@ def generate_newspaper(articles: list[dict]) -> str:
         source = a["source"]
         category = a.get("category", "ایران")
         is_video = a.get("type") == "video"
-        link = a.get("link", "")
+        image = a.get("image", "")
+        video = a.get("video", "")
+
+        media_html = ""
+        if is_video and video:
+            if "youtube.com" in video or "youtu.be" in video:
+                video_id = video.split("v=")[-1].split("&")[0] if "v=" in video else video.split("/")[-1]
+                media_html = f"""
+                <div class="article-media">
+                    <iframe src="https://www.youtube.com/embed/{video_id}" frameborder="0" allowfullscreen></iframe>
+                </div>
+                """
+            else:
+                media_html = f"""
+                <div class="article-media">
+                    <video controls poster="{image}" preload="metadata">
+                        <source src="{video}" type="video/mp4">
+                    </video>
+                </div>
+                """
+        elif image:
+            media_html = f"""
+            <div class="article-media">
+                <img src="{image}" alt="{title_fa}" loading="lazy" onerror="this.style.display='none'">
+            </div>
+            """
 
         article_html += f"""
         <div class="article {'video-article' if is_video else ''}" style="animation-delay: {i * 0.08}s">
-            <div class="article-top">
-                <span class="article-badge">{'🎬 ویدیو' if is_video else category}</span>
-                <span class="article-source">{source}</span>
+            {media_html}
+            <div class="article-content">
+                <div class="article-top">
+                    <span class="article-badge">{'🎬 ویدیو' if is_video else category}</span>
+                    <span class="article-source">{source}</span>
+                </div>
+                <h2>{title_fa}</h2>
+                <div class="article-body">
+                    <p>{summary_fa}</p>
+                </div>
             </div>
-            <h2>{title_fa}</h2>
-            <div class="article-body">
-                <p>{summary_fa}</p>
-            </div>
-            {"<div class='video-link'>🎬 لینک ویدیو: " + link + "</div>" if is_video and link else ""}
         </div>
         """
 
@@ -46,15 +74,15 @@ def generate_newspaper(articles: list[dict]) -> str:
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>اخبار ایران - {date_str}</title>
+<title>Roshan Media - اخبار ایران - {date_str}</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;700;900&display=swap');
 
 :root {{
-    --primary: #c41e3a;
-    --primary-dark: #8b0000;
-    --accent: #ff6b6b;
-    --bg-dark: #0a0a0a;
+    --primary: #1a73e8;
+    --primary-dark: #0d47a1;
+    --accent: #00bcd4;
+    --bg-dark: #0f0f0f;
     --bg-card: rgba(255,255,255,0.04);
     --text: #e8e8e8;
     --text-muted: #888;
@@ -73,7 +101,7 @@ body {{
 
 .header {{
     background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
-    padding: 60px 20px 50px;
+    padding: 50px 20px 40px;
     text-align: center;
     position: relative;
     overflow: hidden;
@@ -86,12 +114,6 @@ body {{
     background: 
         radial-gradient(circle at 20% 50%, rgba(255,255,255,0.1) 0%, transparent 50%),
         radial-gradient(circle at 80% 50%, rgba(255,255,255,0.05) 0%, transparent 50%);
-    animation: shimmer 8s ease-in-out infinite alternate;
-}}
-
-@keyframes shimmer {{
-    0% {{ opacity: 0.5; }}
-    100% {{ opacity: 1; }}
 }}
 
 .header-content {{
@@ -99,8 +121,17 @@ body {{
     z-index: 1;
 }}
 
+.logo {{
+    font-size: 1em;
+    color: rgba(255,255,255,0.8);
+    letter-spacing: 8px;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    font-weight: 300;
+}}
+
 .header h1 {{
-    font-size: 3.5em;
+    font-size: 3em;
     font-weight: 900;
     color: white;
     letter-spacing: 2px;
@@ -138,13 +169,20 @@ body {{
     font-weight: 300;
 }}
 
+.header .tagline {{
+    font-size: 0.9em;
+    color: rgba(255,255,255,0.5);
+    margin-top: 8px;
+    font-style: italic;
+}}
+
 .stats-bar {{
     display: flex;
     justify-content: center;
     gap: 0;
     margin: 0 auto;
-    max-width: 800px;
-    background: rgba(0,0,0,0.3);
+    max-width: 900px;
+    background: rgba(0,0,0,0.4);
     border-radius: 16px;
     overflow: hidden;
     margin-top: -25px;
@@ -196,47 +234,59 @@ body {{
 .articles {{
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 25px;
 }}
 
 .article {{
     background: var(--bg-card);
     border-radius: 20px;
-    padding: 35px;
+    overflow: hidden;
     border: 1px solid var(--border);
     transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
     animation: slideIn 0.6s ease-out forwards;
     opacity: 0;
     transform: translateY(20px);
-    position: relative;
-    overflow: hidden;
-}}
-
-.article::after {{
-    content: '';
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 4px;
-    height: 0;
-    background: linear-gradient(180deg, var(--primary), var(--accent));
-    transition: height 0.4s ease;
 }}
 
 .article:hover {{
     transform: translateY(-3px);
-    border-color: rgba(196, 30, 58, 0.3);
+    border-color: rgba(26, 115, 232, 0.3);
     box-shadow: 0 20px 60px rgba(0,0,0,0.4);
-    background: rgba(255,255,255,0.06);
-}}
-
-.article:hover::after {{
-    height: 100%;
 }}
 
 .video-article {{
-    background: linear-gradient(135deg, rgba(255,107,107,0.08) 0%, rgba(196,30,58,0.08) 100%);
-    border: 1px solid rgba(255, 107, 107, 0.2);
+    border: 1px solid rgba(0, 188, 212, 0.3);
+}}
+
+.article-media {{
+    width: 100%;
+    max-height: 400px;
+    overflow: hidden;
+    background: #000;
+}}
+
+.article-media img {{
+    width: 100%;
+    height: auto;
+    max-height: 400px;
+    object-fit: cover;
+    display: block;
+}}
+
+.article-media video {{
+    width: 100%;
+    max-height: 400px;
+    display: block;
+}}
+
+.article-media iframe {{
+    width: 100%;
+    height: 350px;
+    border: none;
+}}
+
+.article-content {{
+    padding: 30px;
 }}
 
 .article-top {{
@@ -284,16 +334,6 @@ body {{
     margin-bottom: 10px;
 }}
 
-.video-link {{
-    margin-top: 15px;
-    padding: 10px 15px;
-    background: rgba(255,107,107,0.1);
-    border-radius: 10px;
-    font-size: 0.85em;
-    color: var(--accent);
-    word-break: break-all;
-}}
-
 .footer {{
     text-align: center;
     padding: 50px 20px;
@@ -308,10 +348,18 @@ body {{
 }}
 
 .footer .brand {{
-    font-size: 1.2em;
-    font-weight: 700;
-    color: var(--text);
+    font-size: 1.5em;
+    font-weight: 900;
+    color: var(--primary);
     margin-bottom: 10px;
+    letter-spacing: 2px;
+}}
+
+.footer .tagline {{
+    font-size: 0.9em;
+    color: var(--text-muted);
+    font-style: italic;
+    margin-bottom: 15px;
 }}
 
 @keyframes slideIn {{
@@ -322,14 +370,15 @@ body {{
 }}
 
 @media (max-width: 768px) {{
-    .header h1 {{ font-size: 2.2em; }}
+    .header h1 {{ font-size: 2em; }}
     .header .meta {{ flex-direction: column; gap: 10px; }}
     .stats-bar {{ flex-direction: column; border-radius: 12px; }}
     .stat {{ border-left: none; border-bottom: 1px solid rgba(255,255,255,0.1); padding: 20px; }}
     .stat:last-child {{ border-bottom: none; }}
     .stat-number {{ font-size: 1.8em; }}
-    .article {{ padding: 25px; }}
+    .article-content {{ padding: 20px; }}
     .article h2 {{ font-size: 1.2em; }}
+    .article-media iframe {{ height: 200px; }}
 }}
 </style>
 </head>
@@ -337,12 +386,14 @@ body {{
 
 <div class="header">
     <div class="header-content">
+        <div class="logo">⚡ ROSHAN MEDIA ⚡</div>
         <h1>اخبار ایران</h1>
         <div class="meta">
             <span class="date">{date_str}</span>
             <span class="time-badge">🕐 {time_str}</span>
         </div>
         <div class="subtitle">اخبار امروز از ۰۰:۰۰ تا {time_str} به وقت تهران</div>
+        <div class="tagline">روزنامه دیجیتال هوشمند - قابل استفاده بدون اینترنت</div>
     </div>
 </div>
 
@@ -360,6 +411,10 @@ body {{
         <span class="stat-label">ویدیو</span>
     </div>
     <div class="stat">
+        <span class="stat-number">{image_count}</span>
+        <span class="stat-label">تصویر</span>
+    </div>
+    <div class="stat">
         <span class="stat-number">{len(sources)}</span>
         <span class="stat-label">منبع</span>
     </div>
@@ -373,11 +428,14 @@ body {{
 </div>
 
 <div class="footer">
-    <div class="brand">🇮🇷 اخبار ایران</div>
-    <p>روزنامه هوشمند اخبار ایران</p>
-    <p>تولید شده در {time_str} به وقت تهران | {date_str}</p>
-    <p style="margin-top: 15px; font-size: 0.8em; color: #555;">
-        این روزنامه برای استفاده آفلاین طراحی شده است
+    <div class="brand">⚡ ROSHAN MEDIA ⚡</div>
+    <div class="tagline">روزنامه دیجیتال هوشمند ایران</div>
+    <p>اخبار امروز | {date_str} | ساعت {time_str} به وقت تهران</p>
+    <p style="margin-top: 10px; font-size: 0.85em;">
+        📱 قابل استفاده بدون اینترنت | وزن کم | اشتراک‌گذاری آسان
+    </p>
+    <p style="margin-top: 15px; font-size: 0.75em; color: #444;">
+        طراحی شده برای دسترسی به اخبار در شرایط قطعی اینترنت
     </p>
 </div>
 
