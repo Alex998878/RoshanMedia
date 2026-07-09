@@ -14,22 +14,30 @@ def generate_newspaper(articles: list[dict]) -> str:
     filename = f"iran-news-{date_str}.html"
     filepath = os.path.join(NEWSPAPER_DIR, filename)
 
+    sources = list(set(a["source"] for a in articles))
+    video_count = len([a for a in articles if a.get("type") == "video"])
+    text_count = len(articles) - video_count
+
     article_html = ""
-    for i, a in enumerate(articles[:20]):
+    for i, a in enumerate(articles[:30]):
         title_fa = a.get("title_fa", a["title"])
         summary_fa = a.get("summary_fa", a.get("summary", ""))
         source = a["source"]
-        link = a["link"]
         category = a.get("category", "ایران")
         is_video = a.get("type") == "video"
+        link = a.get("link", "")
 
         article_html += f"""
-        <div class="article {'video-article' if is_video else ''}" style="animation-delay: {i * 0.1}s">
-            <div class="article-badge">{'🎬 ویدیو' if is_video else category}</div>
+        <div class="article {'video-article' if is_video else ''}" style="animation-delay: {i * 0.08}s">
+            <div class="article-top">
+                <span class="article-badge">{'🎬 ویدیو' if is_video else category}</span>
+                <span class="article-source">{source}</span>
+            </div>
             <h2>{title_fa}</h2>
-            <p class="source">{source}</p>
-            <p class="summary">{summary_fa[:300]}</p>
-            <a href="{link}" class="read-more">ادامه مطلب →</a>
+            <div class="article-body">
+                <p>{summary_fa}</p>
+            </div>
+            {"<div class='video-link'>🎬 لینک ویدیو: " + link + "</div>" if is_video and link else ""}
         </div>
         """
 
@@ -40,21 +48,32 @@ def generate_newspaper(articles: list[dict]) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>اخبار ایران - {date_str}</title>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;700;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;700;900&display=swap');
+
+:root {{
+    --primary: #c41e3a;
+    --primary-dark: #8b0000;
+    --accent: #ff6b6b;
+    --bg-dark: #0a0a0a;
+    --bg-card: rgba(255,255,255,0.04);
+    --text: #e8e8e8;
+    --text-muted: #888;
+    --border: rgba(255,255,255,0.08);
+}}
 
 * {{ margin: 0; padding: 0; box-sizing: border-box; }}
 
 body {{
-    font-family: 'Vazirmatn', sans-serif;
-    background: linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #16213e 100%);
-    color: #e0e0e0;
+    font-family: 'Vazirmatn', system-ui, sans-serif;
+    background: var(--bg-dark);
+    color: var(--text);
     min-height: 100vh;
-    overflow-x: hidden;
+    line-height: 1.8;
 }}
 
 .header {{
-    background: linear-gradient(135deg, #c41e3a 0%, #8b0000 100%);
-    padding: 40px 20px;
+    background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+    padding: 60px 20px 50px;
     text-align: center;
     position: relative;
     overflow: hidden;
@@ -63,243 +82,303 @@ body {{
 .header::before {{
     content: '';
     position: absolute;
-    top: -50%;
-    left: -50%;
-    width: 200%;
-    height: 200%;
-    background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 60%);
-    animation: rotate 20s linear infinite;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: 
+        radial-gradient(circle at 20% 50%, rgba(255,255,255,0.1) 0%, transparent 50%),
+        radial-gradient(circle at 80% 50%, rgba(255,255,255,0.05) 0%, transparent 50%);
+    animation: shimmer 8s ease-in-out infinite alternate;
 }}
 
-@keyframes rotate {{
-    0% {{ transform: rotate(0deg); }}
-    100% {{ transform: rotate(360deg); }}
+@keyframes shimmer {{
+    0% {{ opacity: 0.5; }}
+    100% {{ opacity: 1; }}
+}}
+
+.header-content {{
+    position: relative;
+    z-index: 1;
 }}
 
 .header h1 {{
-    font-size: 3em;
+    font-size: 3.5em;
     font-weight: 900;
     color: white;
-    text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
-    position: relative;
-    z-index: 1;
+    letter-spacing: 2px;
+    margin-bottom: 15px;
+    text-shadow: 0 4px 20px rgba(0,0,0,0.3);
+}}
+
+.header .meta {{
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
 }}
 
 .header .date {{
-    font-size: 1.2em;
-    color: rgba(255,255,255,0.8);
-    margin-top: 10px;
-    position: relative;
-    z-index: 1;
+    font-size: 1.3em;
+    color: rgba(255,255,255,0.9);
+    font-weight: 500;
+}}
+
+.header .time-badge {{
+    background: rgba(255,255,255,0.2);
+    padding: 6px 16px;
+    border-radius: 20px;
+    font-size: 1em;
+    color: white;
+    backdrop-filter: blur(10px);
 }}
 
 .header .subtitle {{
     font-size: 1em;
-    color: rgba(255,255,255,0.6);
-    margin-top: 5px;
-    position: relative;
-    z-index: 1;
+    color: rgba(255,255,255,0.7);
+    margin-top: 15px;
+    font-weight: 300;
 }}
 
-.container {{
-    max-width: 1200px;
-    margin: 0 auto;
-    padding: 40px 20px;
-}}
-
-.stats {{
+.stats-bar {{
     display: flex;
     justify-content: center;
-    gap: 40px;
-    margin-bottom: 40px;
-    flex-wrap: wrap;
+    gap: 0;
+    margin: 0 auto;
+    max-width: 800px;
+    background: rgba(0,0,0,0.3);
+    border-radius: 16px;
+    overflow: hidden;
+    margin-top: -25px;
+    position: relative;
+    z-index: 2;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.5);
 }}
 
 .stat {{
+    flex: 1;
     text-align: center;
-    animation: fadeInUp 0.6s ease-out;
+    padding: 25px 20px;
+    border-left: 1px solid rgba(255,255,255,0.1);
+    transition: background 0.3s;
 }}
 
+.stat:first-child {{ border-left: none; }}
+.stat:hover {{ background: rgba(255,255,255,0.05); }}
+
 .stat-number {{
-    font-size: 2.5em;
+    font-size: 2.2em;
     font-weight: 900;
-    color: #c41e3a;
+    color: var(--accent);
+    display: block;
 }}
 
 .stat-label {{
-    font-size: 0.9em;
-    color: #888;
+    font-size: 0.85em;
+    color: var(--text-muted);
+    margin-top: 5px;
+}}
+
+.container {{
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 60px 20px 40px;
+}}
+
+.section-title {{
+    font-size: 1.5em;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 30px;
+    padding-bottom: 15px;
+    border-bottom: 3px solid var(--primary);
+    display: inline-block;
 }}
 
 .articles {{
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
-    gap: 30px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
 }}
 
 .article {{
-    background: rgba(255,255,255,0.05);
-    border-radius: 16px;
-    padding: 30px;
-    border: 1px solid rgba(255,255,255,0.1);
-    transition: all 0.3s ease;
-    animation: fadeInUp 0.6s ease-out forwards;
+    background: var(--bg-card);
+    border-radius: 20px;
+    padding: 35px;
+    border: 1px solid var(--border);
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    animation: slideIn 0.6s ease-out forwards;
     opacity: 0;
-    transform: translateY(30px);
+    transform: translateY(20px);
     position: relative;
     overflow: hidden;
 }}
 
-.article::before {{
+.article::after {{
     content: '';
     position: absolute;
     top: 0;
-    left: 0;
     right: 0;
-    height: 4px;
-    background: linear-gradient(90deg, #c41e3a, #ff6b6b);
-    transform: scaleX(0);
-    transition: transform 0.3s ease;
+    width: 4px;
+    height: 0;
+    background: linear-gradient(180deg, var(--primary), var(--accent));
+    transition: height 0.4s ease;
 }}
 
 .article:hover {{
-    transform: translateY(-5px);
-    border-color: rgba(196, 30, 58, 0.5);
-    box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+    transform: translateY(-3px);
+    border-color: rgba(196, 30, 58, 0.3);
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+    background: rgba(255,255,255,0.06);
 }}
 
-.article:hover::before {{
-    transform: scaleX(1);
+.article:hover::after {{
+    height: 100%;
 }}
 
 .video-article {{
-    border: 2px solid rgba(255, 107, 107, 0.3);
-    background: linear-gradient(135deg, rgba(255,107,107,0.1) 0%, rgba(196,30,58,0.1) 100%);
+    background: linear-gradient(135deg, rgba(255,107,107,0.08) 0%, rgba(196,30,58,0.08) 100%);
+    border: 1px solid rgba(255, 107, 107, 0.2);
+}}
+
+.article-top {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
 }}
 
 .article-badge {{
     display: inline-block;
-    background: #c41e3a;
+    background: var(--primary);
     color: white;
-    padding: 4px 12px;
+    padding: 5px 14px;
     border-radius: 20px;
     font-size: 0.8em;
     font-weight: 700;
-    margin-bottom: 15px;
 }}
 
 .video-article .article-badge {{
-    background: linear-gradient(135deg, #ff6b6b, #c41e3a);
+    background: linear-gradient(135deg, var(--accent), var(--primary));
+}}
+
+.article-source {{
+    font-size: 0.8em;
+    color: var(--text-muted);
+    font-weight: 500;
 }}
 
 .article h2 {{
-    font-size: 1.3em;
+    font-size: 1.4em;
     font-weight: 700;
     color: #fff;
-    margin-bottom: 10px;
-    line-height: 1.6;
-}}
-
-.source {{
-    font-size: 0.85em;
-    color: #c41e3a;
-    font-weight: 700;
     margin-bottom: 15px;
+    line-height: 1.7;
 }}
 
-.summary {{
-    font-size: 0.95em;
-    color: #aaa;
-    line-height: 1.8;
-    margin-bottom: 20px;
+.article-body {{
+    font-size: 1em;
+    color: #bbb;
+    line-height: 2;
 }}
 
-.read-more {{
-    display: inline-block;
-    color: #c41e3a;
-    text-decoration: none;
-    font-weight: 700;
-    transition: all 0.3s ease;
-    padding: 8px 20px;
-    border: 2px solid #c41e3a;
-    border-radius: 25px;
+.article-body p {{
+    margin-bottom: 10px;
 }}
 
-.read-more:hover {{
-    background: #c41e3a;
-    color: white;
+.video-link {{
+    margin-top: 15px;
+    padding: 10px 15px;
+    background: rgba(255,107,107,0.1);
+    border-radius: 10px;
+    font-size: 0.85em;
+    color: var(--accent);
+    word-break: break-all;
 }}
 
 .footer {{
     text-align: center;
-    padding: 40px;
-    color: #666;
-    border-top: 1px solid rgba(255,255,255,0.1);
+    padding: 50px 20px;
+    color: var(--text-muted);
+    border-top: 1px solid var(--border);
     margin-top: 40px;
 }}
 
-@keyframes fadeInUp {{
+.footer p {{
+    margin: 5px 0;
+    font-size: 0.9em;
+}}
+
+.footer .brand {{
+    font-size: 1.2em;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 10px;
+}}
+
+@keyframes slideIn {{
     to {{
         opacity: 1;
         transform: translateY(0);
     }}
 }}
 
-@keyframes pulse {{
-    0%, 100% {{ opacity: 1; }}
-    50% {{ opacity: 0.5; }}
-}}
-
-.live-dot {{
-    display: inline-block;
-    width: 10px;
-    height: 10px;
-    background: #c41e3a;
-    border-radius: 50%;
-    animation: pulse 1.5s infinite;
-    margin-left: 8px;
-}}
-
 @media (max-width: 768px) {{
-    .header h1 {{ font-size: 2em; }}
-    .articles {{ grid-template-columns: 1fr; }}
-    .stats {{ gap: 20px; }}
+    .header h1 {{ font-size: 2.2em; }}
+    .header .meta {{ flex-direction: column; gap: 10px; }}
+    .stats-bar {{ flex-direction: column; border-radius: 12px; }}
+    .stat {{ border-left: none; border-bottom: 1px solid rgba(255,255,255,0.1); padding: 20px; }}
+    .stat:last-child {{ border-bottom: none; }}
     .stat-number {{ font-size: 1.8em; }}
+    .article {{ padding: 25px; }}
+    .article h2 {{ font-size: 1.2em; }}
 }}
 </style>
 </head>
 <body>
 
 <div class="header">
-    <h1>اخبار ایران</h1>
-    <div class="date">{date_str} | ساعت {time_str} <span class="live-dot"></span></div>
-    <div class="subtitle">اخبار امروز از ۰۰:۰۰ تا {time_str} به وقت ایران</div>
+    <div class="header-content">
+        <h1>اخبار ایران</h1>
+        <div class="meta">
+            <span class="date">{date_str}</span>
+            <span class="time-badge">🕐 {time_str}</span>
+        </div>
+        <div class="subtitle">اخبار امروز از ۰۰:۰۰ تا {time_str} به وقت تهران</div>
+    </div>
+</div>
+
+<div class="stats-bar">
+    <div class="stat">
+        <span class="stat-number">{len(articles)}</span>
+        <span class="stat-label">کل اخبار</span>
+    </div>
+    <div class="stat">
+        <span class="stat-number">{text_count}</span>
+        <span class="stat-label">خبر</span>
+    </div>
+    <div class="stat">
+        <span class="stat-number">{video_count}</span>
+        <span class="stat-label">ویدیو</span>
+    </div>
+    <div class="stat">
+        <span class="stat-number">{len(sources)}</span>
+        <span class="stat-label">منبع</span>
+    </div>
 </div>
 
 <div class="container">
-    <div class="stats">
-        <div class="stat">
-            <div class="stat-number">{len(articles)}</div>
-            <div class="stat-label">اخبار امروز</div>
-        </div>
-        <div class="stat">
-            <div class="stat-number">{len(set(a['source'] for a in articles))}</div>
-            <div class="stat-label">منبع خبری</div>
-        </div>
-        <div class="stat">
-            <div class="stat-number">{len([a for a in articles if a.get('type') == 'video'])}</div>
-            <div class="stat-label">ویدیو</div>
-        </div>
-    </div>
-
+    <h3 class="section-title">📰 آخرین اخبار</h3>
     <div class="articles">
         {article_html}
     </div>
 </div>
 
 <div class="footer">
-    <p>🤖 این روزنامه توسط ربات اخبار ایران تولید شده است</p>
-    <p>ساعت تولید: {time_str} به وقت تهران</p>
+    <div class="brand">🇮🇷 اخبار ایران</div>
+    <p>روزنامه هوشمند اخبار ایران</p>
+    <p>تولید شده در {time_str} به وقت تهران | {date_str}</p>
+    <p style="margin-top: 15px; font-size: 0.8em; color: #555;">
+        این روزنامه برای استفاده آفلاین طراحی شده است
+    </p>
 </div>
 
 </body>

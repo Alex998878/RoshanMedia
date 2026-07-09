@@ -5,6 +5,7 @@ SOURCE_EMOJI = {
     "AP News": "🔵",
     "Iran International": "🇮🇷",
     "VOA": "🟡",
+    "Netblocks": "🌐",
     "Iran Military": "⚔️",
     "Combat Footage": "💥",
     "Iran News": "🎬",

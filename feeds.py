@@ -27,20 +27,6 @@ def is_recent(published_str: str, max_hours: int) -> bool:
         return True
 
 
-def is_since_midnight_iran(published_str: str) -> bool:
-    if not published_str:
-        return True
-    try:
-        from email.utils import parsedate_to_datetime
-        pub_date = parsedate_to_datetime(published_str)
-        if pub_date.tzinfo is None:
-            pub_date = pub_date.replace(tzinfo=timezone.utc)
-        start, _ = get_today_iran()
-        return pub_date >= start
-    except Exception:
-        return True
-
-
 def is_iran_related(title: str, summary: str) -> bool:
     text = f"{title} {summary}".lower()
     return any(kw in text for kw in IRAN_KEYWORDS)
@@ -55,6 +41,13 @@ def get_category(title: str, summary: str) -> str:
     text = f"{title} {summary}".lower()
     cats = [cat for cat, kws in CATEGORY_KEYWORDS.items() if any(k in text for k in kws)]
     return " ".join(cats[:2]) if cats else "ایران"
+
+
+def clean_html(text: str) -> str:
+    import re
+    clean = re.sub(r'<[^>]+>', '', text)
+    clean = re.sub(r'\s+', ' ', clean).strip()
+    return clean
 
 
 def fetch_news(max_hours: int = None) -> list[dict]:
@@ -76,7 +69,7 @@ def fetch_news(max_hours: int = None) -> list[dict]:
                     articles.append({
                         "source": source,
                         "title": title,
-                        "summary": summary[:500],
+                        "summary": clean_html(summary)[:800],
                         "link": link,
                         "category": get_category(title, summary),
                         "published": published,
@@ -108,7 +101,7 @@ def fetch_videos(max_hours: int = None) -> list[dict]:
                     videos.append({
                         "source": source,
                         "title": title,
-                        "summary": summary[:300],
+                        "summary": clean_html(summary)[:500],
                         "link": link,
                         "category": "جنگ",
                         "published": published,

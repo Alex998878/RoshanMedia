@@ -16,6 +16,7 @@ RSS_FEEDS = {
     "AP News": "https://rsshub.app/apnews/topics/world-news",
     "Iran International": "https://www.iranintl.com/en/rss",
     "VOA": "https://www.voanews.com/api/z_qoereqnp",
+    "Netblocks": "https://netblocks.org/reports/rss",
 }
 
 VIDEO_FEEDS = {
